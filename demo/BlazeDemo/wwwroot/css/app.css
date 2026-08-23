@@ -113,3 +113,112 @@ code {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
     text-align: start;
 }
+
+/* ---- BLAZE branding ---- */
+:root {
+    --blaze-orange: #ff6b1a;
+    --blaze-ember: #ff9f43;
+    --blaze-dark: #14100e;
+    --blaze-coal: #1f1915;
+    --blaze-cream: #fff4e6;
+}
+
+body {
+    background: var(--blaze-dark);
+    color: var(--blaze-cream);
+}
+
+.blaze-hero {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 2.5rem 1rem;
+    text-align: center;
+}
+
+.blaze-flame { font-size: 3.2rem; animation: blaze-flicker 1.8s infinite alternate; }
+@keyframes blaze-flicker {
+    from { transform: scale(1) rotate(-2deg); opacity: .85; }
+    to   { transform: scale(1.12) rotate(2deg); opacity: 1; }
+}
+
+.blaze-title {
+    font-size: 4.2rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    margin: 0;
+    background: linear-gradient(90deg, var(--blaze-ember), var(--blaze-orange), #ff3d00);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.blaze-bolt { -webkit-text-fill-color: initial; }
+
+.blaze-tagline {
+    font-size: 1.25rem;
+    color: #d8c7b4;
+    margin-top: .4rem;
+}
+
+.blaze-badge {
+    display: inline-block;
+    margin-top: 1.6rem;
+    padding: .55rem 1.2rem;
+    border-radius: 999px;
+    font-weight: 600;
+    color: var(--blaze-dark);
+    background: linear-gradient(90deg, var(--blaze-ember), var(--blaze-orange));
+    box-shadow: 0 0 24px rgba(255,107,26,.45);
+}
+
+.blaze-badge-sub { color: #b8a794; margin-top: .5rem; font-size: .95rem; }
+
+.blaze-features {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 1rem;
+    margin-top: 2.2rem;
+    text-align: left;
+}
+
+.blaze-card {
+    background: var(--blaze-coal);
+    border: 1px solid #3a2d22;
+    border-radius: 12px;
+    padding: 1.1rem 1.2rem;
+    transition: transform .15s ease, border-color .15s ease;
+}
+.blaze-card:hover { transform: translateY(-3px); border-color: var(--blaze-orange); }
+.blaze-card-icon { font-size: 1.7rem; }
+.blaze-card h3 { color: var(--blaze-ember); font-size: 1.05rem; margin: .5rem 0 .35rem; }
+.blaze-card p { color: #cdbba7; font-size: .88rem; margin: 0; }
+.blaze-card code { color: var(--blaze-ember); background: #291f17; padding: 0 .25rem; border-radius: 4px; }
+
+.blaze-proof {
+    margin-top: 2.4rem;
+    text-align: left;
+    background: var(--blaze-coal);
+    border: 1px solid #3a2d22;
+    border-radius: 12px;
+    padding: 1.2rem 1.4rem;
+}
+.blaze-proof h4 { color: var(--blaze-ember); }
+.blaze-proof pre {
+    background: #120d09;
+    border: 1px solid #3a2d22;
+    border-radius: 8px;
+    padding: .9rem 1rem;
+    color: #ffb37a;
+    font-size: .82rem;
+    overflow-x: auto;
+}
+.blaze-tease { color: #8f8071; font-style: italic; margin-top: .6rem; }
+
+.blaze-cta {
+    margin-top: 2.2rem;
+    background: linear-gradient(90deg, var(--blaze-orange), #ff3d00);
+    border: none;
+    font-weight: 700;
+    letter-spacing: .03em;
+}
+.blaze-cta:hover { filter: brightness(1.12); }

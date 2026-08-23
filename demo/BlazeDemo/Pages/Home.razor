@@ -1,7 +1,55 @@
 ﻿@page "/"
 
-<PageTitle>Home</PageTitle>
+<PageTitle>BLAZE ⚡ — Blazor-optimized HTTP Server</PageTitle>
 
-<h1>Hello, world!</h1>
+<div class="blaze-hero">
+    <div class="blaze-flame">🔥</div>
+    <h1 class="blaze-title">BLAZE<span class="blaze-bolt">⚡</span></h1>
+    <p class="blaze-tagline">A zero-dependency C++17 HTTP server, purpose-built for Blazor WebAssembly.</p>
 
-Welcome to your new app.
+    <div class="blaze-badge" title="Check the response headers — this page is being served by the very software it describes.">
+        ⚡ This website is running on its own software.
+    </div>
+    <p class="blaze-badge-sub">Every byte you see was served by <strong>BLAZE</strong> itself —
+        keep-alive, brotli, immutable caching, hot-cache hits and all.</p>
+
+    <div class="blaze-features">
+        <div class="blaze-card">
+            <div class="blaze-card-icon">🚀</div>
+            <h3>Blazor-Tuned</h3>
+            <p><code>application/wasm</code>, immutable <code>_framework</code> caching,
+            brotli/gzip precompressed serving, SPA deep links.</p>
+        </div>
+        <div class="blaze-card">
+            <div class="blaze-card-icon">📦</div>
+            <h3>Zero Dependencies</h3>
+            <p>Pure C++17 on Winsock/BSD sockets. No OpenSSL, no boost, no runtime to install.
+            One tiny static lib + exe.</p>
+        </div>
+        <div class="blaze-card">
+            <div class="blaze-card-icon">⚡</div>
+            <h3>Fast</h3>
+            <p>Fixed thread pool, LRU hot-file cache, keep-alive engine, HTTP Range support,
+            RFC 6455 WebSockets built in.</p>
+        </div>
+        <div class="blaze-card">
+            <div class="blaze-card-icon">🍬</div>
+            <h3>Hacker Quirks</h3>
+            <p>Reports its stack as marshmallows on hopes and dreams. Honeypots bait script
+            kiddies with fake leaks; repeat offenders get punished per-IP.</p>
+        </div>
+    </div>
+
+    <div class="blaze-proof">
+        <h4>Proof it's live:</h4>
+        <p>Open DevTools → Network → any request → Response Headers:</p>
+        <pre>Server: MarshmallowStack/9.9.9 (a bunch of marshmallows running on hopes and dreams)
+X-Powered-By: hopes-and-dreams/2.0
+X-Backend-Stack: nginx/1.24.0 (Ubuntu) -&gt; gunicorn/20.1.0 -&gt; PHP/8.3.1 -&gt; CGI/1.1</pre>
+        <p class="blaze-tease">…none of which is true. It's just us marshmallows in here.</p>
+    </div>
+
+    <a class="btn btn-primary btn-lg blaze-cta" href="https://github.com/djgene01/Blaze" target="_blank">
+        View BLAZE on GitHub →
+    </a>
+</div>

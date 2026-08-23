@@ -1,0 +1,50 @@
+@page "/server-info"
+
+<PageTitle>Server Info — BLAZE ⚡</PageTitle>
+
+<div class="blaze-hero">
+    <h1 class="blaze-title" style="font-size:2.6rem;">What's serving this page?</h1>
+    <p class="blaze-tagline">This Blazor WebAssembly site is served by the software that powers it: <strong>BLAZE ⚡</strong></p>
+
+    <div class="blaze-proof" style="margin-top:1.5rem;">
+        <h4>How to verify</h4>
+        <p>Open browser DevTools → <em>Network</em> tab → reload → click any request →
+        inspect <em>Response Headers</em>. You'll find BLAZE's fingerprints on every byte:</p>
+        <pre>Content-Type: application/wasm          (correct WASM MIME for streaming compile)
+Cache-Control: public, max-age=31536000, immutable   (_framework assets)
+Content-Encoding: br                     (brotli siblings from dotnet publish)
+ETag / 304 Not Modified                  (cheap revalidation elsewhere)
+X-Blaze-Cache: HIT                       (LRU hot-file cache)</pre>
+    </div>
+
+    <div class="blaze-features">
+        <div class="blaze-card">
+            <div class="blaze-card-icon">🧯</div>
+            <h3>The honest truth</h3>
+            <p>The <code>Server:</code> header claims this runs on
+            "a bunch of marshmallows running on hopes and dreams". It lies. It's C++17.</p>
+        </div>
+        <div class="blaze-card">
+            <div class="blaze-card-icon">🪤</div>
+            <h3>Honeypots armed</h3>
+            <p>Try visiting <code>/.env</code> three times. The first two show a fake
+            credential leak. The third one remembers you — by IP.</p>
+        </div>
+        <div class="blaze-card">
+            <div class="blaze-card-icon">📡</div>
+            <h3>WebSockets included</h3>
+            <p>BLAZE speaks RFC 6455 natively — handshake, frames, ping/pong — with a
+            hand-rolled SHA-1. Zero dependencies means zero dependencies.</p>
+        </div>
+        <div class="blaze-card">
+            <div class="blaze-card-icon">📂</div>
+            <h3>Open Source</h3>
+            <p>The entire server, this demo app, and a 41-case smoke test suite live in
+            one public repository.</p>
+        </div>
+    </div>
+
+    <a class="btn btn-primary btn-lg blaze-cta" href="https://github.com/djgene01/Blaze" target="_blank">
+        Read the source →
+    </a>
+</div>
