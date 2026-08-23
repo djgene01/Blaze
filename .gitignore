@@ -1,0 +1,8 @@
+build/
+*.obj
+*.exe
+build_log.txt
+Debug/
+Release/
+.vs/
+x64/
