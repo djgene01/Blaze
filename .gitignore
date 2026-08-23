@@ -9,3 +9,6 @@ x64/
 demo/BlazeDemo/bin/
 demo/BlazeDemo/obj/
 demo/BlazeDemo/publish/
+blaze-pack-v*.zip
+pack/wwwroot/
+pack/blaze.exe
