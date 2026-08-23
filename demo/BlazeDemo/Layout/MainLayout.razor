@@ -1,16 +1,26 @@
-﻿@inherits LayoutComponentBase
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
+@inherits LayoutComponentBase
+
+<main class="blaze-main">
+    <div class="blaze-topbar">
+        <a class="blaze-logo" href="">BLAZE <span aria-hidden="true">⚡</span></a>
+        <nav class="blaze-links">
+            <a href="">Home</a>
+            <a href="counter">Counter</a>
+            <a href="weather">Weather</a>
+            <a href="server-info">Server Info</a>
+            <a href="https://github.com/djgene01/Blaze" target="_blank" rel="noopener">GitHub ↗</a>
+        </nav>
+        <a class="blaze-powered" href="https://github.com/djgene01/Blaze" target="_blank" rel="noopener">
+            Powered by its own software
+        </a>
     </div>
 
-    <main>
-        <div class="top-row px-4">
-            <a href="https://github.com/djgene01/Blaze" target="_blank">Powered by BLAZE ⚡ on GitHub</a>
-        </div>
+    <article class="content px-4">
+        @Body
+    </article>
 
-        <article class="content px-4">
-            @Body
-        </article>
-    </main>
-</div>
+    <footer class="blaze-footer">
+        Served by <strong>BLAZE ⚡</strong> — C++17, zero dependencies,
+        <em>a bunch of marshmallows running on hopes and dreams.</em>
+    </footer>
+</main>
