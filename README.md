@@ -34,6 +34,20 @@ range slice                   ~2,750 req/s
 ws echo round-trip (200B)    ~15,600 msg/s
 ```
 
+## Live Demo App
+
+`demo/BlazeDemo` is a real Blazor WebAssembly PWA (`dotnet new blazorwasm --pwa`)
+used as the reference app:
+
+```bash
+cd demo/BlazeDemo && dotnet publish -c Release -o publish
+blaze -p 8080 -r demo/BlazeDemo/publish/wwwroot
+```
+
+Verified against it: 129 framework assets served, `application/wasm` MIME,
+brotli negotiation on `.br` siblings, immutable caching on `_framework/*`,
+SPA deep links (`/counter`), and honeypot escalation.
+
 ## The Hacker-Quirk Module 🍬
 
 Blaze's default posture is psychological warfare against script kiddies.

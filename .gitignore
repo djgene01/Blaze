@@ -6,3 +6,6 @@ Debug/
 Release/
 .vs/
 x64/
+demo/BlazeDemo/bin/
+demo/BlazeDemo/obj/
+demo/BlazeDemo/publish/
