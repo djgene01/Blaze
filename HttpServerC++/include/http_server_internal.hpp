@@ -47,7 +47,13 @@ public:
         uint64_t hits = 0;
     };
 
+    struct Counters { uint64_t hits = 0; uint64_t misses = 0; };
+
     explicit HotCache(size_t max_bytes) : max_bytes_(max_bytes) {}
+    Counters counters() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        return {hits_, misses_};
+    }
 
     // Returns cached copy if present AND still fresh (mtime/size match), else nullopt.
     std::optional<Entry> get(const std::string& key, const FileInfo& fi);
@@ -57,6 +63,8 @@ public:
 private:
     void evict();
     size_t max_bytes_;
+    uint64_t hits_ = 0;
+    uint64_t misses_ = 0;
     size_t bytes_ = 0;
     std::list<std::pair<std::string, Entry>> lru_;   // front = hottest
     std::unordered_map<std::string, decltype(lru_)::iterator> index_;
@@ -70,6 +78,8 @@ public:
     // Produces a response for GET/HEAD of any URL path. Returns false only if
     // the URL should fall through (never happens today).
     bool handle(Request& req, Response& res);
+
+    HotCache::Counters cache_counters() const { return cache_.counters(); }
 
 private:
     const ServerConfig& cfg_;
@@ -92,12 +102,13 @@ private:
 std::optional<HotCache::Entry> HotCache::get(const std::string& key, const FileInfo& fi) {
     std::lock_guard<std::mutex> lk(mu_);
     auto it = index_.find(key);
-    if (it == index_.end()) return std::nullopt;
+    if (it == index_.end()) { misses_++; return std::nullopt; }
     // Move to front (hottest).
     lru_.splice(lru_.begin(), lru_, it->second);
     Entry& e = it->second->second;
     // Validate freshness: same mtime and size means same content for our purposes.
-    if (e.mtime != fi.mtime) return std::nullopt;
+    if (e.mtime != fi.mtime) { misses_++; return std::nullopt; }
+    hits_++;
     ++e.hits;
     return e;   // copy out under lock; entries are small
 }

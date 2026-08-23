@@ -1,0 +1,212 @@
+@page "/live-stats"
+
+<PageTitle>Live Stats — BLAZE ⚡</PageTitle>
+
+<div class="blaze-hero" style="text-align:left;">
+    <h1 class="blaze-title" style="font-size:2.4rem;">Live Server Telemetry</h1>
+    <p class="blaze-tagline">Streaming from <code>/api/stats</code> every @RefreshMs ms — served by the server itself.</p>
+
+    @if (_stats is null)
+    {
+        <p class="blaze-loading">connecting…</p>
+    }
+    else
+    {
+        <div class="stat-grid">
+            <div class="stat-card">
+                <div class="stat-value">@FormatUptime(_stats.UptimeSeconds)</div>
+                <div class="stat-label">uptime</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">@_stats.TotalRequests.ToString("N0")</div>
+                <div class="stat-label">total requests</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">@CurrentRps.ToString("N0")</div>
+                <div class="stat-label">req/s (now)</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">@FormatBytes(_stats.BytesSent)</div>
+                <div class="stat-label">bytes sent</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">@_stats.ActiveConnections.ToString("N0")</div>
+                <div class="stat-label">active connections</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">@_stats.Cache.HitRatePct.ToString("0.#")%</div>
+                <div class="stat-label">cache hit rate</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h3>⚡ Requests per second (last 60s)</h3>
+            <div class="sparkline" aria-hidden="true">
+                @foreach (var bucket in _stats.RequestsPerSecond.Select((v, i) => new { v, i }))
+                {
+                    var h = MaxRps > 0 ? Math.Max(4, 100.0 * bucket.v / MaxRps) : 4;
+                    <div class="bar @(bucket.i == _stats.RequestsPerSecond.Length - 1 ? "hot" : "")"
+                         style="height:@(h.ToString("0"))%" title="@bucket.v req/s"></div>
+                }
+            </div>
+        </div>
+
+        <div class="panel-row">
+            <div class="panel half">
+                <h3>📊 Responses</h3>
+                <table class="mini-table">
+                    <tr><td class="ok">2xx</td><td>@_stats.Responses.Xx2.ToString("N0")</td></tr>
+                    <tr><td class="warn">3xx</td><td>@_stats.Responses.Xx3.ToString("N0")</td></tr>
+                    <tr><td class="bad">4xx</td><td>@_stats.Responses.Xx4.ToString("N0")</td></tr>
+                    <tr><td class="bad">5xx</td><td>@_stats.Responses.Xx5.ToString("N0")</td></tr>
+                </table>
+            </div>
+            <div class="panel half">
+                <h3>🍬 Defense status</h3>
+                <table class="mini-table">
+                    <tr><td>honeypot hits</td><td>@_stats.HoneypotHits.ToString("N0")</td></tr>
+                    <tr><td>offenders tracked</td><td>@_stats.Offenders.Tracked.ToString("N0")</td></tr>
+                    <tr><td class="bad">offenders punished</td><td>@_stats.Offenders.Punished.ToString("N0")</td></tr>
+                    <tr><td>worker threads</td><td>@_stats.WorkerThreads</td></tr>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h3>🔥 Top paths</h3>
+            @if (_stats.TopPaths.Length == 0)
+            {
+                <p class="muted">no requests yet…</p>
+            }
+            else
+            {
+                var max = _stats.TopPaths.Max(p => p.Count);
+                <table class="top-paths">
+                    @foreach (var p in _stats.TopPaths)
+                    {
+                        var w = max > 0 ? 100.0 * p.Count / max : 0;
+                        <tr>
+                            <td class="path"><code>@p.Path</code></td>
+                            <td class="barcell"><div class="hbar" style="width:@(w.ToString("0"))%"></div></td>
+                            <td class="count">@p.Count.ToString("N0")</td>
+                        </tr>
+                    }
+                </table>
+            }
+        </div>
+
+        <div class="panel">
+            <h3>🏁 Benchmark yourself</h3>
+            <p class="muted">Runs a quick in-process static-file + SHA-1 benchmark on demand.</p>
+            <button class="blaze-btn" onclick="@RunBenchmark" disabled="@_benchRunning">
+                @_benchRunning ? "running…" : "Run benchmark"
+            </button>
+            @if (_bench is not null)
+            {
+                <div class="bench-results">
+                    <div><span>static latency</span><strong>@_bench.StaticUsPerRequest.ToString("0.##") µs/req</strong></div>
+                    <div><span>theoretical throughput</span><strong>@_bench.StaticRpsTheoretical.ToString("N0") req/s</strong></div>
+                    <div><span>SHA-1 throughput</span><strong>@_bench.Sha1ThroughputMbS.ToString("0.#") MB/s</strong></div>
+                </div>
+            }
+        </div>
+    }
+
+    <p class="muted" style="margin-top:1.2rem;">
+        refresh: every @RefreshMs ms · last update: @(_lastUpdate?.ToLocalTime().ToString("HH:mm:ss") ?? "—")
+        <button class="link-btn" onclick="@TogglePause">@( _paused ? "▶ resume" : "⏸ pause")</button>
+    </p>
+</div>
+
+@code {
+    private const int RefreshMs = 1000;
+    private StatsDto? _stats;
+    private BenchDto? _bench;
+    private bool _paused;
+    private bool _benchRunning;
+    private DateTime? _lastUpdate;
+    private System.Timers.Timer? _timer;
+
+    private double CurrentRps => _stats?.RequestsPerSecond is { Length: > 0 } r ? r[^1] : 0;
+    private double MaxRps => _stats?.RequestsPerSecond is { Length: > 0 } r ? Math.Max(1, r.Max()) : 1;
+
+    protected override void OnInitialized()
+    {
+        _timer = new System.Timers.Timer(RefreshMs);
+        _timer.Elapsed += async (_, _) => await Refresh();
+        _timer.Start();
+        _ = Refresh();
+    }
+
+    private async Task Refresh()
+    {
+        if (_paused) return;
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            var dto = await http.GetFromJsonAsync<StatsDto>("api/stats");
+            _stats = dto;
+            _lastUpdate = DateTime.Now;
+            StateHasChanged();
+        }
+        catch
+        {
+            // server busy or punished — keep last snapshot
+        }
+    }
+
+    private async Task RunBenchmark()
+    {
+        _benchRunning = true;
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            _bench = await http.GetFromJsonAsync<BenchDto>("api/bench");
+        }
+        catch { /* ignore */ }
+        finally { _benchRunning = false; StateHasChanged(); }
+    }
+
+    private void TogglePause() { _paused = !_paused; if (!_paused) _ = Refresh(); }
+
+    private static string FormatUptime(double s) =>
+        s >= 3600 ? $"{s / 3600:0.0} h" : s >= 60 ? $"{s / 60:0.0} min" : $"{s:0} s";
+
+    private static string FormatBytes(ulong b) =>
+        b >= 1L << 30 ? $"{b / (double)(1L << 30):0.0} GB"
+        : b >= 1L << 20 ? $"{b / (double)(1L << 20):0.0} MB"
+        : b >= 1L << 10 ? $"{b / (double)(1L << 10):0.0} KB"
+        : $"{b} B";
+
+    public void Dispose() => _timer?.Dispose();
+
+    // ---- DTOs matching /api/stats and /api/bench ----
+    private sealed class StatsDto
+    {
+        public double UptimeSeconds { get; set; }
+        public ulong TotalRequests { get; set; }
+        public RespDto Responses { get; set; } = new();
+        public ulong HoneypotHits { get; set; }
+        public OffenderDto Offenders { get; set; } = new();
+        public ulong BytesSent { get; set; }
+        public CacheDto Cache { get; set; } = new();
+        public ulong ActiveConnections { get; set; }
+        public ulong WsConnectionsTotal { get; set; }
+        public int WorkerThreads { get; set; }
+        public PathCount[] TopPaths { get; set; } = Array.Empty<PathCount>();
+        public ulong[] RequestsPerSecond { get; set; } = Array.Empty<ulong>();
+    }
+    private sealed class RespDto { public ulong Xx2 { get; set; } public ulong Xx3 { get; set; } public ulong Xx4 { get; set; } public ulong Xx5 { get; set; } }
+    private sealed class OffenderDto { public int Tracked { get; set; } public int Punished { get; set; } }
+    private sealed class CacheDto { public ulong Hits { get; set; } public ulong Misses { get; set; } public double HitRatePct { get; set; } }
+    private sealed class PathCount { public string Path { get; set; } = ""; public ulong Count { get; set; } }
+    private sealed class BenchDto
+    {
+        public double StaticUsPerRequest { get; set; }
+        public double StaticRpsTheoretical { get; set; }
+        public double Sha1ThroughputMbS { get; set; }
+        public int Iterations { get; set; }
+        public ulong TotalRequestsServed { get; set; }
+        public int WorkerThreads { get; set; }
+    }
+}

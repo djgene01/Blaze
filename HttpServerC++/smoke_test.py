@@ -152,6 +152,25 @@ try:
           echoed[2:2+len(payload)] == payload, repr(echoed[:20]))
     s.close()
 
+    # ---- Live stats & benchmark APIs ----
+    st, h, b = req("/api/stats")
+    check("stats 200 json", st == 200 and "application/json" in h.get("Content-Type",""), st)
+    import json as _json
+    d = _json.loads(b)
+    check("stats has uptime", d["uptime_seconds"] >= 0)
+    check("stats counts requests", d["total_requests"] > 0)
+    check("stats cache counters", "hit_rate_pct" in d["cache"])
+    check("stats top_paths populated", len(d["top_paths"]) > 0)
+    check("stats rate window 60", len(d["requests_per_second"]) == 60)
+
+    st, h, b = req("/api/bench")
+    check("bench 200 json", st == 200 and "application/json" in h.get("Content-Type",""), st)
+    d = _json.loads(b)
+    check("bench static latency sane", 0 < d["static_us_per_request"] < 10000,
+          d["static_us_per_request"])
+    check("bench sha1 throughput sane", d["sha1_throughput_mb_s"] > 10,
+          d["sha1_throughput_mb_s"])
+
     # ---- Hacker quirks (LAST — they escalate 127.0.0.1 to punish mode) ----
 
     st, h, b = req("/")
@@ -183,6 +202,10 @@ try:
     st, h, b = req("/index.html")
     check("offender remembered on legit path",
           st == 404 and h.get("X-Punished") == "true", (st,))
+
+    # Punish mode blocks EVERYTHING for the offender — even /api/stats.
+    # (By design: offenders get nothing.) The stats assertions above already
+    # verified tracking while we were clean.
 
 finally:
     proc.terminate()

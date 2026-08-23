@@ -107,6 +107,9 @@ Server::Server(ServerConfig cfg)
     }
     pool_ = std::make_unique<ThreadPool>(static_cast<size_t>(cfg_.num_threads));
     static_handler_ = std::make_unique<StaticFileHandler>(cfg_);
+    start_time_ = std::chrono::steady_clock::now();
+    rate_window_start_ = start_time_;
+    rate_buckets_.assign(kRateWindow, 0);
 }
 
 Server::~Server() { stop(); }
@@ -207,6 +210,98 @@ bool Server::is_punished(const std::string& ip) const {
 void Server::forgive(const std::string& ip) {
     std::lock_guard<std::mutex> lk(offenders_mu_);
     offenders_.erase(ip);
+}
+
+// ---------------------------------------------------------------------------
+// LiveStats
+// ---------------------------------------------------------------------------
+
+StatsSnapshot Server::stats() const {
+    StatsSnapshot st;
+    st.uptime_seconds = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - start_time_).count();
+    st.total_requests = total_requests_.load(std::memory_order_relaxed);
+    st.total_responses_2xx = responses_2xx_.load(std::memory_order_relaxed);
+    st.total_responses_3xx = responses_3xx_.load(std::memory_order_relaxed);
+    st.total_responses_4xx = responses_4xx_.load(std::memory_order_relaxed);
+    st.total_responses_5xx = responses_5xx_.load(std::memory_order_relaxed);
+    st.total_honeypot_hits = honeypot_hits_.load(std::memory_order_relaxed);
+    st.bytes_sent = bytes_sent_.load(std::memory_order_relaxed);
+    st.active_connections = active_connections_.load(std::memory_order_relaxed);
+    st.ws_connections_total = ws_connections_.load(std::memory_order_relaxed);
+    st.worker_threads = cfg_.num_threads;
+
+    {
+        std::lock_guard<std::mutex> lk(paths_mu_);
+        std::vector<std::pair<std::string, uint64_t>> v(path_counts_.begin(),
+                                                        path_counts_.end());
+        std::partial_sort(v.begin(),
+                          v.begin() + std::min<size_t>(10, v.size()), v.end(),
+                          [](auto& a, auto& b) { return a.second > b.second; });
+        v.resize(std::min<size_t>(10, v.size()));
+        st.top_paths = std::move(v);
+    }
+    {
+        std::lock_guard<std::mutex> lk(rate_mu_);
+        st.requests_per_second = rate_buckets_;
+    }
+    // Offender counts (punished = currently active)
+    {
+        std::lock_guard<std::mutex> lk(offenders_mu_);
+        st.tracked_offenders = offenders_.size();
+        const int64_t now = static_cast<int64_t>(std::time(nullptr));
+        for (auto& [ip, o] : offenders_)
+            if (o.punished_until > now) st.punished_offenders++;
+    }
+    // Cache counters come from the static handler
+    if (static_handler_) {
+        auto [hits, misses] = static_handler_->cache_counters();
+        st.cache_hits = hits;
+        st.cache_misses = misses;
+    }
+    return st;
+}
+
+void Server::record_request_metrics(const Request& req, int status,
+                                    size_t body_bytes) {
+    if (status >= 200 && status < 300) responses_2xx_.fetch_add(1, std::memory_order_relaxed);
+    else if (status < 400) responses_3xx_.fetch_add(1, std::memory_order_relaxed);
+    else if (status < 500) responses_4xx_.fetch_add(1, std::memory_order_relaxed);
+    else responses_5xx_.fetch_add(1, std::memory_order_relaxed);
+
+    bytes_sent_.fetch_add(body_bytes, std::memory_order_relaxed);
+
+    {
+        std::lock_guard<std::mutex> lk(paths_mu_);
+        path_counts_[req.path]++;   // top-N tracking
+        if (path_counts_.size() > 512) {   // memory guard
+            // drop least-hit entries (simple: clear smallest half)
+            std::vector<std::pair<std::string, uint64_t>> v(
+                path_counts_.begin(), path_counts_.end());
+            std::nth_element(v.begin(), v.begin() + v.size()/2, v.end(),
+                             [](auto& a, auto& b){ return a.second > b.second; });
+            path_counts_.clear();
+            for (size_t i = 0; i <= v.size()/2; ++i)
+                path_counts_[v[i].first] = v[i].second;
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lk(rate_mu_);
+        auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::steady_clock::now() - rate_window_start_).count();
+        if (elapsed >= static_cast<long long>(kRateWindow)) {
+            // shift window
+            size_t shift = std::min<size_t>(static_cast<size_t>(elapsed), kRateWindow);
+            std::rotate(rate_buckets_.begin(),
+                        rate_buckets_.begin() + (kRateWindow - (shift ? kRateWindow - 0 : 0)),
+                        rate_buckets_.end());
+            std::fill(rate_buckets_.begin(), rate_buckets_.end(), 0);
+            rate_window_start_ = std::chrono::steady_clock::now();
+        } else if (elapsed >= 0 &&
+                   elapsed < static_cast<long long>(rate_buckets_.size())) {
+            rate_buckets_[static_cast<size_t>(elapsed)]++;
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -513,6 +608,11 @@ void Connection::serve() {
     int nodelay = 1;
     setsockopt(sock_, IPPROTO_TCP, TCP_NODELAY,
                reinterpret_cast<const char*>(&nodelay), sizeof(nodelay));
+    server_->active_connections_.fetch_add(1, std::memory_order_relaxed);
+    struct ConnGuard {
+        std::atomic<uint64_t>& c;
+        ~ConnGuard() { c.fetch_sub(1, std::memory_order_relaxed); }
+    } conn_guard{server_->active_connections_};
 
     int served = 0;
     for (;;) {
@@ -617,6 +717,7 @@ void Connection::serve() {
                     "X-Powered-By: hopes-and-dreams\r\n\r\n";
                 send_all(head);
                 send_all(body);
+                server_->record_request_metrics(req, 200, body.size());
                 close();
                 return;
             }
@@ -663,6 +764,8 @@ void Connection::serve() {
             ok = send_body(res);
 
         server_->log_access(req, res.status, head_only ? 0 : content_length);
+        server_->record_request_metrics(req, res.status,
+                                        ok ? content_length : 0);
 
         if (!ok || !req.wants_keepalive()) {
             close();

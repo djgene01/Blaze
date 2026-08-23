@@ -649,6 +649,34 @@ inline ParseResult parse_http_request(std::string& buf, size_t max_head,
 }
 
 // ---------------------------------------------------------------------------
+// LiveStats — server telemetry snapshot.
+// ---------------------------------------------------------------------------
+
+struct StatsSnapshot {
+    double uptime_seconds = 0;
+    uint64_t total_requests = 0;
+    uint64_t total_responses_2xx = 0;
+    uint64_t total_responses_3xx = 0;
+    uint64_t total_responses_4xx = 0;
+    uint64_t total_responses_5xx = 0;
+    uint64_t total_honeypot_hits = 0;
+    size_t   punished_offenders = 0;
+    size_t   tracked_offenders = 0;
+    uint64_t bytes_sent = 0;
+    uint64_t cache_hits = 0;
+    uint64_t cache_misses = 0;      // populated from hot cache counters
+    uint64_t ws_connections_total = 0;
+    uint64_t active_connections = 0;
+    int      worker_threads = 0;
+
+    // Top requested paths (path, count), most-hit first. Capped at 10.
+    std::vector<std::pair<std::string, uint64_t>> top_paths;
+
+    // Rolling per-second request rate over the last 60s.
+    std::vector<uint64_t> requests_per_second;
+};
+
+// ---------------------------------------------------------------------------
 // Server — owns listener, thread pool, router, static handler.
 // ---------------------------------------------------------------------------
 
@@ -683,6 +711,13 @@ public:
     bool is_punished(const std::string& ip) const;
     void forgive(const std::string& ip);   // manual pardon
 
+    /// Live telemetry snapshot for dashboards (/api/stats).
+    StatsSnapshot stats() const;
+
+    /// Exposed for benchmarking: run one full request pipeline (router +
+    /// static handler) without any socket I/O.
+    void bench_dispatch(Request& req, Response& res) { dispatch(req, res); }
+
     // Creates the listening socket and starts the accept loop. Returns 0 on
     // success. Call wait() afterwards to block, or run your own loop.
     int start();
@@ -700,6 +735,7 @@ private:
     void dispatch(Request& req, Response& res);
     void handle_websocket_upgrade(socket_t sock, Request& req);
     bool is_websocket_route(const std::string& path);
+    void record_request_metrics(const Request& req, int status, size_t body_bytes);
 
 public:
     void log_access(const Request& req, int status, size_t bytes_out);
@@ -725,6 +761,20 @@ private:
     std::vector<std::pair<std::string, std::string>> decoy_headers_;
     std::atomic<uint64_t> honeypot_hits_{0};
     std::atomic<uint64_t> tarpit_active_{0};
+    std::atomic<uint64_t> bytes_sent_{0};
+    std::atomic<uint64_t> responses_2xx_{0};
+    std::atomic<uint64_t> responses_3xx_{0};
+    std::atomic<uint64_t> responses_4xx_{0};
+    std::atomic<uint64_t> responses_5xx_{0};
+    std::atomic<uint64_t> active_connections_{0};
+    std::atomic<uint64_t> ws_connections_{0};
+    mutable std::mutex paths_mu_;
+    std::unordered_map<std::string, uint64_t> path_counts_;
+    mutable std::chrono::steady_clock::time_point start_time_;
+    static constexpr size_t kRateWindow = 60;
+    mutable std::mutex rate_mu_;
+    std::vector<uint64_t> rate_buckets_;     // kRateWindow entries
+    std::chrono::steady_clock::time_point rate_window_start_;
 
     // Returns true if this request should be punished (tarpit/drop).
     bool register_honeypot_hit(const Request& req);

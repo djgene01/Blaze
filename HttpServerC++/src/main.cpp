@@ -79,7 +79,7 @@ int main(int argc, char* argv[]) {
     Server server(cfg);
 
     // Demo WebSocket echo endpoint (RFC 6455).
-    server.on_websocket("/ws", [](socket_t sock, const Request&) {
+    server.on_websocket("/ws", [/*counted below*/](socket_t sock, const Request&) {
         std::string buf;
         char tmp[4096];
         for (;;) {
@@ -122,6 +122,103 @@ int main(int argc, char* argv[]) {
     std::signal(SIGINT, on_sigint);
     std::signal(SIGTERM, on_sigint);
 #endif
+
+    // --- Live stats API (JSON) ---
+    server.router().get("/api/stats", [&server](Request& req, Response& res) {
+        auto st = server.stats();
+        std::string top;
+        for (size_t i = 0; i < st.top_paths.size(); ++i) {
+            if (i) top += ",";
+            // naive JSON string escape for paths (they never contain quotes)
+            top += "[\""+st.top_paths[i].first+"\","+std::to_string(st.top_paths[i].second)+"]";
+        }
+        std::string rate;
+        for (size_t i = 0; i < st.requests_per_second.size(); ++i) {
+            if (i) rate += ",";
+            rate += std::to_string(st.requests_per_second[i]);
+        }
+        double hit_total = double(st.cache_hits + st.cache_misses);
+        double hit_pct = hit_total > 0 ? 100.0 * st.cache_hits / hit_total : 0.0;
+        char buf[1024];
+        std::snprintf(buf, sizeof(buf),
+            "{\"uptime_seconds\":%.1f,"
+            "\"total_requests\":%llu,"
+            "\"responses\":{\"2xx\":%llu,\"3xx\":%llu,\"4xx\":%llu,\"5xx\":%llu},"
+            "\"honeypot_hits\":%llu,"
+            "\"offenders\":{\"tracked\":%zu,\"punished\":%zu},"
+            "\"bytes_sent\":%llu,"
+            "\"cache\":{\"hits\":%llu,\"misses\":%llu,\"hit_rate_pct\":%.1f},"
+            "\"active_connections\":%llu,"
+            "\"ws_connections_total\":%llu,"
+            "\"worker_threads\":%d,"
+            "\"top_paths\":[%s],"
+            "\"requests_per_second\":[%s]}",
+            st.uptime_seconds,
+            (unsigned long long)st.total_requests,
+            (unsigned long long)st.total_responses_2xx,
+            (unsigned long long)st.total_responses_3xx,
+            (unsigned long long)st.total_responses_4xx,
+            (unsigned long long)st.total_responses_5xx,
+            (unsigned long long)st.total_honeypot_hits,
+            st.tracked_offenders, st.punished_offenders,
+            (unsigned long long)st.bytes_sent,
+            (unsigned long long)st.cache_hits,
+            (unsigned long long)st.cache_misses,
+            hit_pct,
+            (unsigned long long)st.active_connections,
+            (unsigned long long)st.ws_connections_total,
+            st.worker_threads,
+            top.c_str(), rate.c_str());
+        res.set_json(buf);
+    });
+
+    // --- On-demand benchmark API ---
+    server.router().get("/api/bench", [&server](Request& req, Response& res) {
+        auto st_before = server.stats();
+
+        // 1. Static-file latency: fetch / from disk/cache N times through the
+        //    static handler directly (no socket overhead).
+        const int iterations = 200;
+        auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < iterations; ++i) {
+            Request r; r.method = "GET"; r.path = "/";
+            Response rr;
+            // go through dispatch to exercise router + static handler
+            server.bench_dispatch(r, rr);
+        }
+        auto t1 = std::chrono::steady_clock::now();
+        double ms_total = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        double us_per_req = ms_total * 1000.0 / iterations;
+
+        // 2. CPU throughput: SHA-1 over 64KB payload x100 (hand-rolled impl).
+        std::string payload(65536, 'x');
+        t0 = std::chrono::steady_clock::now();
+        volatile size_t sink = 0;
+        for (int i = 0; i < 100; ++i) {
+            sink += detail::sha1_hex_raw(payload).size();
+        }
+        t1 = std::chrono::steady_clock::now();
+        double cpu_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        double mb_per_s = (100.0 * 65536.0 / (1024.0*1024.0)) / (cpu_ms / 1000.0);
+
+        auto st_after = server.stats();
+
+        char buf[512];
+        std::snprintf(buf, sizeof(buf),
+            "{\"static_us_per_request\":%.2f,"
+            "\"static_rps_theoretical\":%.0f,"
+            "\"sha1_throughput_mb_s\":%.1f,"
+            "\"iterations\":%d,"
+            "\"total_requests_served\":%llu,"
+            "\"worker_threads\":%d}",
+            us_per_req,
+            us_per_req > 0 ? 1000000.0/us_per_req : 0,
+            mb_per_s,
+            iterations,
+            (unsigned long long)st_after.total_requests,
+            st_after.worker_threads);
+        res.set_json(buf);
+    });
 
     // --- Hacker-quirk defaults ---
     server.add_decoy_header("X-Powered-By", "hopes-and-dreams/2.0");
